@@ -257,3 +257,34 @@ unique id; the PC dashboard drops duplicates and only displays.
 
 Delivery is at-least-once, so the dashboard must de-duplicate by id. Mosquitto
 must run on the PC and port 1883 must be open on the demo network.
+
+---
+
+## D8: Real drivers open lazily, fail with SensorError and reopen; HC-SR04 on gpiozero's pin layer
+
+- **Date:** 2026-12-18
+- **Status:** Proposed
+- **Module:** 7.1 Input
+
+### Decision
+
+Real drivers import their hardware library only when opening the device.
+Every open/read failure becomes a `SensorError`; the driver closes and retries
+every `system.sensor_retry_s`. Config values the chip cannot do raise
+`ValueError` at start-up. The HC-SR04 uses gpiozero's pin interface on lgpio
+(one ping per read, kernel edge timestamps) instead of `DistanceSensor`. A
+missing OLED falls back to console notifications.
+
+### Reasons
+
+1. One broken or missing sensor must never stop the other events, and the
+   same code must import and be tested on a laptop.
+2. Kernel timestamps on ECHO edges keep distance accurate even when Python
+   runs the callback late.
+3. `DistanceSensor` pings on a fixed 60 ms schedule and repeats the last value
+   on a lost echo, which would hide lost echoes from the A1/C5 cleaning.
+
+### Consequences
+
+The InputManager now marks a sensor `ok` only when samples arrive, so a PIR in
+warm-up shows `starting` and a stalled microphone goes `unresponsive`.

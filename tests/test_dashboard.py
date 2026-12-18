@@ -102,10 +102,17 @@ def test_end_to_end_pi_to_dashboard_through_real_broker(cfg, broker):
         # before the subscription exists would be missed (they are not retained).
         assert client.subscribed.wait(10), "dashboard never subscribed"
         App(cfg, "scenarios/b1_knock.yaml").run()
-        for _ in range(50):
-            if len(state.snapshot()["events"]) == 2:
-                break
-            time.sleep(0.1)
+
+        # The broker delivers in order: online, events, health, offline. Wait for
+        # the LAST message (offline status) instead of stopping at the events,
+        # otherwise a slow machine can still show the earlier "online" status.
+        def finished(snap):
+            return (len(snap["events"]) == 2 and snap["health"] is not None
+                    and snap["status"] is not None and snap["status"]["online"] is False)
+
+        deadline = time.time() + 10
+        while time.time() < deadline and not finished(state.snapshot()):
+            time.sleep(0.05)
         snap = state.snapshot()
         assert [e["event"] for e in snap["events"]] == ["B1", "B1"]
         assert snap["health"] is not None

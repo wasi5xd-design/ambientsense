@@ -28,9 +28,17 @@ def build_drivers(cfg, clock, scenario_path=None):
         drivers = [SIM_CLASSES[n](cfg["sensors"][n], clock, scenario, seed) for n in names]
         return drivers, scenario
     if mode == "real":
-        # Real drivers (smbus2, gpiozero, sounddevice) come next, one sensor
-        # at a time. They will live in ambientsense/input/real/ and be built here.
-        raise NotImplementedError("Real drivers are not written yet; use mode: sim")
+        from .real import REAL_CLASSES        # no hardware library is imported here
+        retry = cfg["system"]["sensor_retry_s"]
+        bus = cfg["i2c"]["bus"]
+        drivers = []
+        for n in names:
+            c = cfg["sensors"][n]
+            if n in ("accel", "light"):        # I2C drivers also need the bus number
+                drivers.append(REAL_CLASSES[n](c, bus, clock, retry))
+            else:
+                drivers.append(REAL_CLASSES[n](c, clock, retry))
+        return drivers, None
     raise ValueError(f"system.mode must be 'sim' or 'real', not {mode!r}")
 
 

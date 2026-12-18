@@ -1,2 +1,3 @@
 -r requirements.txt
 pytest
+gpiozero        # pure Python; lets the PIR driver test run on the laptop with MockFactory

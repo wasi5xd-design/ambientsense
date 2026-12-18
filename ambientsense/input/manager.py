@@ -59,7 +59,8 @@ class InputManager:
                 h.last_error = str(e)
             return
         with self._lock:
-            h.last_ok_t = self.clock.now()
+            if samples:            # "ok" means data actually arrived, not just no error
+                h.last_ok_t = self.clock.now()   # (a warming-up PIR or a stalled mic returns [])
             h.samples += len(samples)
         for s in samples:
             self.sink(s)

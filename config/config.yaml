@@ -12,6 +12,7 @@ system:
                                     # "real" = hardware drivers (Raspberry Pi)
   log_level: "INFO"                 # Python logging level for console messages
   sample_queue_size: 10000          # max samples waiting between Input and Detection
+  sensor_retry_s: 5.0               # real mode: retry opening a missing sensor this often
 
 # ---------------------------------------------------------------------------
 # Simulation (used only when system.mode == "sim")
@@ -46,7 +47,8 @@ sensors:
     enabled: true
     trigger_pin: 23
     echo_pin: 24
-    rate_hz: 20                     # "a few tens" per brief; >= 60 ms between pings avoids echoes
+    rate_hz: 20                     # "a few tens" per brief. 50 ms between pings; a 4 m echo
+                                    # returns in 23 ms. A ping is skipped while ECHO is still HIGH.
     max_distance_m: 4.0             # sensor limit from the brief
     min_distance_m: 0.02
     speed_of_sound_mps: 343.0       # at about 20 degrees C
@@ -82,6 +84,7 @@ sensors:
     channels: 2                     # the overlay exposes a stereo device
     channel_index: 0                # L/R pin tied to GND = left channel
     block_frames: 1024              # 1024 / 48000 = 21 ms per block
+    timestamp_offset_s: 0.0         # constant sound-card delay correction, measured in B1 tuning
     health_timeout_s: 1.0
 
   dht22:                            # In the kit but not used by A1, B1 or C5
