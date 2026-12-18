@@ -1,0 +1,17 @@
+name: c5_light_left_on
+description: Person sits at the station, then leaves and forgets the light. After C5.window_s of empty room with light on, C5 fires.
+duration_s: 60
+seed: 8
+baseline:
+  pir:        {motion: false}
+  ultrasonic: {distance_m: 1.00, noise_m: 0.005}
+  light:      {lux: 250, noise_lux: 0.5}
+  accel:      {ax_g: 0.0, ay_g: 0.0, az_g: 1.0, noise_g: 0.003, gyro_noise_dps: 0.3}
+  mic:        {noise_rms: 0.003}
+events:
+  - {t: 0.0,  sensor: pir,        type: motion, duration_s: 10.0}   # person moving, then PIR hold time
+  - {t: 8.0,  sensor: ultrasonic, type: ramp, to_m: 3.20, duration_s: 2.0}   # walks away to the door
+  - {t: 20.0, sensor: ultrasonic, type: dropout, duration_s: 0.5}    # a few lost echoes
+  - {t: 25.0, sensor: ultrasonic, type: outlier, distance_m: 0.25}   # one spike reading
+expected:
+  - {event: C5, after_s: 39.0, before_s: 45.0}

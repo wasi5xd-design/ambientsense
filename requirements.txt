@@ -1,0 +1,5 @@
+# Needed on both laptop and Pi
+numpy
+PyYAML
+paho-mqtt>=2.0
+psutil

@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+# Runtime output; tuning recordings we want to submit go in data/tuning/
+data/*.jsonl
+data/*.sqlite
+data/raw/

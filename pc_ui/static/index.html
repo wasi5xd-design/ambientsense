@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AmbientSense dashboard</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 1.5rem; background: #f6f7f9; color: #1d2433; }
+  h1 { font-size: 1.4rem; margin: 0 0 1rem; }
+  h2 { font-size: 1.05rem; margin: 1.5rem 0 .5rem; }
+  .row { display: flex; gap: 1rem; flex-wrap: wrap; }
+  .card { background: #fff; border: 1px solid #dde1e8; border-radius: 8px; padding: .8rem 1rem; }
+  #status { font-size: 1.1rem; font-weight: 600; }
+  .dot { display: inline-block; width: .8rem; height: .8rem; border-radius: 50%; margin-right: .4rem; }
+  .on { background: #1f9d55; } .off { background: #c53030; } .warn { background: #d69e2e; }
+  table { border-collapse: collapse; width: 100%; background: #fff; }
+  th, td { text-align: left; padding: .35rem .6rem; border-bottom: 1px solid #e5e8ee; font-size: .92rem; }
+  th { background: #eef1f5; }
+  td.mono { font-family: ui-monospace, monospace; font-size: .8rem; color: #4a5568; }
+  #events tr:first-child td { background: #fffbe6; }
+  .muted { color: #718096; font-size: .85rem; }
+</style>
+</head>
+<body>
+<h1>AmbientSense &mdash; monitoring</h1>
+
+<div class="row">
+  <div class="card"><div id="status"><span class="dot off"></span>connecting&hellip;</div>
+    <div class="muted" id="reason"></div></div>
+  <div class="card" id="system"><span class="muted">No health report yet</span></div>
+</div>
+
+<h2>Sensors</h2>
+<table>
+  <thead><tr><th>Sensor</th><th>Status</th><th>Samples</th><th>Errors</th><th>Last error</th></tr></thead>
+  <tbody id="sensors"></tbody>
+</table>
+
+<h2>Recognized events <span class="muted" id="count"></span></h2>
+<table>
+  <thead><tr><th>Time</th><th>Event</th><th>Label</th><th>Score</th><th>Sensors</th><th>Features</th></tr></thead>
+  <tbody id="events"></tbody>
+</table>
+
+<script>
+// Display only: this page draws what /api/state returns, nothing is computed here.
+function cell(tr, text, cls) {
+  const td = document.createElement("td");
+  td.textContent = text;            // textContent, never innerHTML: data cannot inject HTML
+  if (cls) td.className = cls;
+  tr.appendChild(td);
+}
+
+function render(s) {
+  const dot = s.online ? "on" : (s.status && s.status.online ? "warn" : "off");
+  const st = document.getElementById("status");
+  st.innerHTML = "";
+  const d = document.createElement("span"); d.className = "dot " + dot; st.appendChild(d);
+  st.appendChild(document.createTextNode(s.online ? "Pi online" : "Pi offline"));
+  document.getElementById("reason").textContent =
+    s.reason + (s.health_age_s !== null ? ` (last health ${s.health_age_s} s ago)` : "");
+
+  const sys = document.getElementById("system");
+  if (s.health) {
+    const h = s.health, y = h.system, c = h.comms;
+    sys.textContent = `Station ${h.station_id} | uptime ${h.uptime_s} s | CPU ${y.cpu_percent ?? "n/a"} % | ` +
+      `temp ${y.cpu_temp_c ?? "n/a"} °C | MQTT ${c.mqtt} | outbox ${c.outbox_pending}`;
+    const tb = document.getElementById("sensors"); tb.innerHTML = "";
+    for (const [name, v] of Object.entries(h.sensors)) {
+      const tr = document.createElement("tr");
+      cell(tr, name); cell(tr, v.status); cell(tr, v.samples); cell(tr, v.errors); cell(tr, v.last_error ?? "");
+      tr.style.color = v.status === "ok" ? "" : "#c53030";
+      tb.appendChild(tr);
+    }
+  }
+
+  const ev = document.getElementById("events"); ev.innerHTML = "";
+  for (const e of s.events) {
+    const tr = document.createElement("tr");
+    cell(tr, new Date(e.ts).toLocaleTimeString()); cell(tr, e.event); cell(tr, e.label);
+    cell(tr, e.score); cell(tr, e.sensors.join(" + ")); cell(tr, JSON.stringify(e.features), "mono");
+    ev.appendChild(tr);
+  }
+  document.getElementById("count").textContent = `(${s.events.length})`;
+  return s.refresh_ms;
+}
+
+async function poll() {
+  let wait = 1000;
+  try {
+    const r = await fetch("/api/state");
+    wait = render(await r.json());
+  } catch (err) {
+    document.getElementById("reason").textContent = "Dashboard server not reachable";
+  }
+  setTimeout(poll, wait);
+}
+poll();
+</script>
+</body>
+</html>

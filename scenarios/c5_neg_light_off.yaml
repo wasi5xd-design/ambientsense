@@ -1,0 +1,15 @@
+name: c5_neg_light_off
+description: True negative. Person leaves and switches the light off on the way out.
+duration_s: 60
+seed: 9
+baseline:
+  pir:        {motion: false}
+  ultrasonic: {distance_m: 1.00, noise_m: 0.005}
+  light:      {lux: 250, noise_lux: 0.5}
+  accel:      {ax_g: 0.0, ay_g: 0.0, az_g: 1.0, noise_g: 0.003, gyro_noise_dps: 0.3}
+  mic:        {noise_rms: 0.003}
+events:
+  - {t: 0.0, sensor: pir,        type: motion, duration_s: 10.0}
+  - {t: 8.0, sensor: ultrasonic, type: ramp, to_m: 3.20, duration_s: 2.0}
+  - {t: 9.5, sensor: light,      type: set, lux: 4.0}
+expected: []

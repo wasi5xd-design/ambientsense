@@ -1,0 +1,6 @@
+# Only on the Raspberry Pi (real sensors). Install python3-lgpio with apt first.
+-r requirements.txt
+gpiozero
+smbus2
+luma.oled
+sounddevice

@@ -1,0 +1,204 @@
+# AmbientSense configuration (module 7.7, requirement R7).
+# Every pin, rate, threshold, window and network value lives here.
+# Changing behaviour must never require editing the source code.
+# Units are in the key names: _s seconds, _m metres, _hz hertz, _g gravity.
+
+# ---------------------------------------------------------------------------
+# System
+# ---------------------------------------------------------------------------
+system:
+  station_id: "ambientsense-01"     # appears in every JSON event and MQTT topic
+  mode: "sim"                       # "sim" = scenario-driven fake sensors (laptop)
+                                    # "real" = hardware drivers (Raspberry Pi)
+  log_level: "INFO"                 # Python logging level for console messages
+  sample_queue_size: 10000          # max samples waiting between Input and Detection
+
+# ---------------------------------------------------------------------------
+# Simulation (used only when system.mode == "sim")
+# ---------------------------------------------------------------------------
+simulation:
+  scenario: "scenarios/b1_knock.yaml"
+  clock: "virtual"                  # "virtual" = jump through time (fast, repeatable tests)
+                                    # "real" = one thread per sensor, same path as on the Pi
+  speed: 1                          # virtual clock only: 0 = as fast as possible,
+                                    # 1 = real time (watch the dashboard), 2 = twice as fast.
+                                    # tools/run_scenario.py and the tests always use 0.
+  seed: null                        # null = use the scenario's seed
+
+# ---------------------------------------------------------------------------
+# 7.1 Input: sensor acquisition (R1, R2 synchronization)
+# ---------------------------------------------------------------------------
+i2c:
+  bus: 1                            # /dev/i2c-1 on the Pi 3
+  # Bus speed (400 kHz) is set in /boot/firmware/config.txt with
+  # dtparam=i2c_arm_baudrate=400000, so it is documented here, not read by code.
+  baudrate_hz: 400000
+
+sensors:
+  pir:                              # HC-SR501, digital output
+    enabled: true
+    pin: 17                         # BCM numbering
+    poll_hz: 10                     # PIR only changes state; 10 Hz is plenty
+    warmup_s: 60                    # HC-SR501 gives false triggers for ~1 min after power-up
+    health_timeout_s: 2.0           # no successful read for this long = "unresponsive"
+
+  ultrasonic:                       # HC-SR04, ECHO through 1k/2k divider to 3.3 V
+    enabled: true
+    trigger_pin: 23
+    echo_pin: 24
+    rate_hz: 20                     # "a few tens" per brief; >= 60 ms between pings avoids echoes
+    max_distance_m: 4.0             # sensor limit from the brief
+    min_distance_m: 0.02
+    speed_of_sound_mps: 343.0       # at about 20 degrees C
+    echo_timeout_s: 0.03            # no echo after this = invalid reading (None)
+    health_timeout_s: 2.0
+
+  accel:                            # GY-521 / MPU-6050 via smbus2 (decision D1)
+    enabled: true
+    address: 0x68
+    sample_rate_hz: 500             # "hundreds" per brief; knock energy is below ~200 Hz
+    dlpf_cfg: 1                     # CONFIG reg: 184 Hz accel bandwidth, 1 kHz internal rate
+    accel_range_g: 2                # ACCEL_CONFIG: +/-2 g -> 16384 counts per g
+    gyro_range_dps: 250             # GYRO_CONFIG: +/-250 deg/s -> 131 counts per deg/s
+    expected_who_am_i: 0x68
+    health_timeout_s: 1.0
+
+  light:                            # VEML7700 via smbus2 (decision D1)
+    enabled: true
+    address: 0x10
+    rate_hz: 5                      # "a few readings per second" per brief
+    gain: 1                         # ALS gain x1
+    integration_ms: 100             # must be <= 1000/rate_hz
+    lux_per_count: 0.0672           # gain 1, 100 ms. Newer datasheet revision; older one says
+                                    # 0.0576. Check the revision we use and write it here.
+    datasheet_revision: "TO CHECK"
+    expected_id: 0x81
+    health_timeout_s: 2.0
+
+  mic:                              # INMP441 via googlevoicehat-soundcard overlay + sounddevice
+    enabled: true
+    device_match: "googlevoicehat"  # substring of the ALSA device name (sounddevice.query_devices())
+    sample_rate_hz: 48000           # check supported rates with: arecord -D hw:X --dump-hw-params
+    channels: 2                     # the overlay exposes a stereo device
+    channel_index: 0                # L/R pin tied to GND = left channel
+    block_frames: 1024              # 1024 / 48000 = 21 ms per block
+    health_timeout_s: 1.0
+
+  dht22:                            # In the kit but not used by A1, B1 or C5
+    enabled: false
+    pin: null
+
+# ---------------------------------------------------------------------------
+# 7.2 Detection and Fusion (R2 cleaning/features/windows, R3)
+# Decision-level fusion: each sensor gives a yes/no flag, rules combine them.
+# ---------------------------------------------------------------------------
+cleaning:
+  ultrasonic:
+    median_window: 5                # median of last N readings removes single spikes
+    max_jump_m: 0.5                 # reading this far from the median = outlier, dropped
+  accel:
+    gravity_window_s: 0.2           # moving average = gravity; subtract it to keep vibration
+    peak_merge_s: 0.05              # samples above threshold closer than this = one peak
+  mic:
+    frame_ms: 10                    # audio RMS is computed per 10 ms frame
+    noise_floor_window_s: 2.0       # running background RMS estimate (median of quiet frames)
+    noise_floor_min_s: 0.5          # no audio impulses until this much background is measured
+    impulse_merge_s: 0.03           # loud frames closer than this = one impulse
+
+events:
+  A1:                               # Person approaching the station: ultrasonic + PIR
+    enabled: true
+    window_s: 3.0                   # sliding window for the distance trend
+    max_start_distance_m: 3.5       # ignore trends that start beyond this
+    min_distance_drop_m: 0.8        # distance must fall at least this much in the window
+    max_slope_mps: -0.15            # fitted slope must be at most this (negative = closer)
+    min_valid_ratio: 0.6            # at least 60% valid ultrasonic readings in the window
+    pir_lookback_s: 3.0             # PIR must have seen motion within this time
+    cooldown_s: 5.0                 # no second A1 within this time
+
+  B1:                               # Single knock on the table: mic + accelerometer
+    enabled: true
+    audio_rms_ratio: 6.0            # frame RMS / noise floor above this = audio impulse
+    audio_max_duration_s: 0.15      # longer loud sound = not a knock (e.g. speech)
+    accel_peak_g: 0.05              # gravity-free peak above this = table impulse
+    max_offset_s: 0.08              # audio and accel peaks must be this close in time
+    isolation_s: 0.6                # no other impulse this long before/after = "single"
+    cooldown_s: 1.0
+
+  C5:                               # Light left on in an empty room: light + PIR + ultrasonic
+    enabled: true
+    lux_on: 50.0                    # light is "on" above this
+    lux_off: 35.0                   # and "off" again below this (hysteresis)
+    empty_reference_m: 3.20         # ultrasonic distance to the wall when nobody is there
+    empty_tolerance_m: 0.15         # within reference +/- this = "nobody in the beam"
+    window_s: 30.0                  # all three true for this long. Demo value; real use 600-900 s
+                                    # (see docs/c5-light-left-on.md). 10 s fits a 60 s video unsped.
+    renotify_s: 0                   # 0 = notify once per episode; >0 = repeat every N s
+
+# ---------------------------------------------------------------------------
+# 7.3 Logging (R4)
+# ---------------------------------------------------------------------------
+logging:
+  format: "jsonl"                   # JSON Lines, one event per line (only format implemented)
+  path: "data/events.jsonl"
+  max_file_mb: 10                   # rotate after this size
+  backup_count: 5
+  record_raw: false                 # true = also save raw samples for tuning (data/raw/)
+  raw_dir: "data/raw"
+
+# ---------------------------------------------------------------------------
+# 7.4 Communication (R5)
+# ---------------------------------------------------------------------------
+communication:
+  protocol: "mqtt"
+  mqtt:
+    host: "localhost"               # laptop test: broker on the same machine.
+                                    # On the Pi: the PC's IP on the demo hotspot.
+    port: 1883
+    client_id: "ambientsense-pi"
+    keepalive_s: 30
+    qos: 1                          # at-least-once delivery
+    topics:
+      events: "ambientsense/{station_id}/events"
+      health: "ambientsense/{station_id}/health"
+      status: "ambientsense/{station_id}/status"   # retained online/offline (last will)
+  outbox:
+    path: "data/outbox.sqlite"      # events wait here while the network is down
+    max_items: 10000
+    retry_min_s: 1                  # reconnect backoff starts here (whole seconds, paho-mqtt)
+    retry_max_s: 30                 # and doubles up to this
+  health:
+    interval_s: 5.0                 # publish health status this often
+    cpu_temp_path: "/sys/class/thermal/thermal_zone0/temp"
+
+# ---------------------------------------------------------------------------
+# 7.5 Local Notification (R6)
+# ---------------------------------------------------------------------------
+notification:
+  backend: "console"                # "oled" on the Pi, "console" on the laptop
+  oled:
+    address: 0x3C
+    width: 128
+    height: 64
+    rotate: 0                       # 0-3, quarter turns
+  display_s: 5.0                    # each notification stays this long
+  time_format: "%H:%M:%S"
+  idle_text: "AmbientSense ready"
+  max_label_chars: 20               # 128 px / 6 px font = 21 chars per line
+  labels:
+    A1: "Person approaching"
+    B1: "Knock on table"
+    C5: "Light left on"
+
+# ---------------------------------------------------------------------------
+# 7.6 User Interface (PC side, display only)
+# ---------------------------------------------------------------------------
+ui:
+  broker_host: "localhost"          # Mosquitto runs on the PC itself
+  broker_port: 1883
+  client_id: "ambientsense-dashboard"
+  http_host: "127.0.0.1"            # dashboard only reachable from this PC
+  http_port: 8080                   # open http://127.0.0.1:8080
+  refresh_ms: 1000                  # browser asks for new data this often
+  history_size: 200                 # events kept on screen
+  health_stale_s: 15.0              # mark the Pi offline if no health message for this long

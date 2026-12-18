@@ -1,0 +1,13 @@
+name: a1_neg_object_no_pir
+description: True negative. An office chair rolls towards the station. Distance drops, PIR stays silent.
+duration_s: 10
+seed: 2
+baseline:
+  pir:        {motion: false}
+  ultrasonic: {distance_m: 3.20, noise_m: 0.005}
+  light:      {lux: 300, noise_lux: 0.5}
+  accel:      {ax_g: 0.0, ay_g: 0.0, az_g: 1.0, noise_g: 0.003, gyro_noise_dps: 0.3}
+  mic:        {noise_rms: 0.003}
+events:
+  - {t: 2.0, sensor: ultrasonic, type: ramp, to_m: 1.20, duration_s: 3.0}
+expected: []

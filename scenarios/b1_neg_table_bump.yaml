@@ -1,0 +1,13 @@
+name: b1_neg_table_bump
+description: True negative. Someone leans on the table. Slow vibration, no sharp sound.
+duration_s: 8
+seed: 6
+baseline:
+  pir:        {motion: false}
+  ultrasonic: {distance_m: 3.20, noise_m: 0.005}
+  light:      {lux: 300, noise_lux: 0.5}
+  accel:      {ax_g: 0.0, ay_g: 0.0, az_g: 1.0, noise_g: 0.003, gyro_noise_dps: 0.3}
+  mic:        {noise_rms: 0.003}
+events:
+  - {t: 3.0, sensor: accel, type: bump, amp_g: 0.15, duration_s: 0.4}
+expected: []

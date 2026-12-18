@@ -1,0 +1,16 @@
+name: b1_neg_double_knock
+description: True negative for B1 (single knock). Two knocks 0.3 s apart are a sequence (B2), not a single knock.
+duration_s: 8
+seed: 7
+baseline:
+  pir:        {motion: false}
+  ultrasonic: {distance_m: 3.20, noise_m: 0.005}
+  light:      {lux: 300, noise_lux: 0.5}
+  accel:      {ax_g: 0.0, ay_g: 0.0, az_g: 1.0, noise_g: 0.003, gyro_noise_dps: 0.3}
+  mic:        {noise_rms: 0.003}
+events:
+  - {t: 3.000, sensor: accel, type: impulse, amp_g: 0.30, freq_hz: 120, decay_s: 0.012}
+  - {t: 3.002, sensor: mic,   type: impulse, amp: 0.40, decay_s: 0.006}
+  - {t: 3.300, sensor: accel, type: impulse, amp_g: 0.30, freq_hz: 120, decay_s: 0.012}
+  - {t: 3.302, sensor: mic,   type: impulse, amp: 0.40, decay_s: 0.006}
+expected: []

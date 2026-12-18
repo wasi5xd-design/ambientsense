@@ -1,0 +1,18 @@
+name: b1_knock
+description: Two separate single knocks on the table, 4 s apart. Table rings (accel) and makes a sharp sound (mic).
+duration_s: 10
+seed: 4
+baseline:
+  pir:        {motion: false}
+  ultrasonic: {distance_m: 3.20, noise_m: 0.005}
+  light:      {lux: 300, noise_lux: 0.5}
+  accel:      {ax_g: 0.0, ay_g: 0.0, az_g: 1.0, noise_g: 0.003, gyro_noise_dps: 0.3}
+  mic:        {noise_rms: 0.003}
+events:
+  - {t: 3.000, sensor: accel, type: impulse, amp_g: 0.30, freq_hz: 120, decay_s: 0.012}
+  - {t: 3.002, sensor: mic,   type: impulse, amp: 0.40, decay_s: 0.006}
+  - {t: 7.000, sensor: accel, type: impulse, amp_g: 0.25, freq_hz: 120, decay_s: 0.012}
+  - {t: 7.001, sensor: mic,   type: impulse, amp: 0.35, decay_s: 0.006}
+expected:
+  - {event: B1, after_s: 3.0, before_s: 4.0}
+  - {event: B1, after_s: 7.0, before_s: 8.0}

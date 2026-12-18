@@ -1,0 +1,26 @@
+name: demo_all
+description: All three events in one run, plus a clap that must be ignored. For the end-to-end laptop demo.
+duration_s: 55
+seed: 12
+baseline:
+  pir:        {motion: false}
+  ultrasonic: {distance_m: 3.20, noise_m: 0.005}
+  light:      {lux: 300, noise_lux: 0.5}
+  accel:      {ax_g: 0.0, ay_g: 0.0, az_g: 1.0, noise_g: 0.003, gyro_noise_dps: 0.3}
+  mic:        {noise_rms: 0.003}
+events:
+  # B1: someone knocks on the table
+  - {t: 3.000, sensor: accel, type: impulse, amp_g: 0.30, freq_hz: 120, decay_s: 0.012}
+  - {t: 3.002, sensor: mic,   type: impulse, amp: 0.40, decay_s: 0.006}
+  # A1: a person walks to the station...
+  - {t: 8.0,  sensor: ultrasonic, type: ramp, to_m: 0.60, duration_s: 4.0}
+  - {t: 8.3,  sensor: pir,        type: motion, duration_s: 6.0}
+  # true negative: a clap (sound only)
+  - {t: 14.0, sensor: mic, type: impulse, amp: 0.60, decay_s: 0.005}
+  # ...then leaves, forgetting the light: C5 after window_s of empty room
+  - {t: 16.0, sensor: ultrasonic, type: ramp, to_m: 3.20, duration_s: 2.0}
+  - {t: 16.0, sensor: pir,        type: motion, duration_s: 3.0}
+expected:
+  - {event: B1, after_s: 3.0, before_s: 4.0}
+  - {event: A1, after_s: 8.0, before_s: 13.0}
+  - {event: C5, after_s: 48.0, before_s: 52.0}

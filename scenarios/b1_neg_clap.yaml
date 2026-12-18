@@ -1,0 +1,13 @@
+name: b1_neg_clap
+description: True negative. Hand clap in the room. Loud sound, no table vibration.
+duration_s: 8
+seed: 5
+baseline:
+  pir:        {motion: false}
+  ultrasonic: {distance_m: 3.20, noise_m: 0.005}
+  light:      {lux: 300, noise_lux: 0.5}
+  accel:      {ax_g: 0.0, ay_g: 0.0, az_g: 1.0, noise_g: 0.003, gyro_noise_dps: 0.3}
+  mic:        {noise_rms: 0.003}
+events:
+  - {t: 3.0, sensor: mic, type: impulse, amp: 0.60, decay_s: 0.005}
+expected: []
